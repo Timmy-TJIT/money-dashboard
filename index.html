@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>踢米的血汗錢</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@300;400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <div class="frame"></div>
+    <main class="dashboard">
+      <section class="hero panel">
+        <div class="hero-copy">
+          <p class="eyebrow">Realtime Asset Command Center</p>
+          <h1>踢米的血汗錢</h1>
+          <p class="subtitle">
+            第一版只讀取你的 `實時表格`，專注在現在資產結構、流動性、集中度和幣別曝險，先把即時決策主控台做漂亮。
+          </p>
+        </div>
+        <div class="hero-side">
+          <div class="hero-chip">
+            <span>資料來源 <em class="field-hint">目前儀表板讀取的資料表</em></span>
+            <strong>Google Sheet / 實時表格</strong>
+          </div>
+          <div class="hero-chip">
+            <span>同步時間 <em class="field-hint">這份畫面對應的資料時間點</em></span>
+            <strong id="sync-date"></strong>
+          </div>
+        </div>
+      </section>
+
+      <section class="top-grid">
+        <article class="panel stat accent-cyan">
+          <p>總資產 <em class="field-hint">全部持倉加總後的台幣市值</em></p>
+          <h2 id="total-assets"></h2>
+          <span class="stat-note" id="position-count"></span>
+        </article>
+        <article class="panel stat accent-orange">
+          <p>流動性 <em class="field-hint">可快速動用的現金與外幣部位</em></p>
+          <h2 id="liquidity-assets"></h2>
+          <span class="stat-note" id="liquidity-ratio"></span>
+        </article>
+        <article class="panel stat accent-cyan">
+          <p>風險資產 <em class="field-hint">投入市場、會隨價格波動的資產</em></p>
+          <h2 id="risk-assets"></h2>
+          <span class="stat-note" id="risk-ratio"></span>
+        </article>
+        <article class="panel stat accent-orange">
+          <p>最大單一持倉 <em class="field-hint">占比最高的單一標的</em></p>
+          <h2 id="largest-position"></h2>
+          <span class="stat-note" id="largest-ratio"></span>
+        </article>
+      </section>
+
+      <section class="command-grid">
+        <article class="panel">
+          <div class="panel-head">
+            <h3>資產配置 <em class="field-hint">依資產分類看資金分布</em></h3>
+            <span>Category Mix</span>
+          </div>
+          <div id="allocation-chart" class="bars"></div>
+        </article>
+
+        <article class="panel core-panel">
+          <div class="panel-head core-head">
+            <h3>配置風險時速表 <em class="field-hint">綜合集中度、流動性、美元與高波動部位</em></h3>
+            <span>Risk Speedometer</span>
+          </div>
+          <div class="gauge-wrap">
+            <div class="risk-gauge">
+              <div class="gauge-arc"></div>
+              <div class="gauge-ticks">
+                <span class="tick tick-low">低</span>
+                <span class="tick tick-mid">中</span>
+                <span class="tick tick-high">高</span>
+              </div>
+              <div class="gauge-needle" id="risk-needle"></div>
+              <div class="gauge-center">
+                <span>Risk Index <em class="field-hint">100 越高代表配置越進攻</em></span>
+                <strong id="risk-score"></strong>
+                <small id="risk-label"></small>
+              </div>
+            </div>
+          </div>
+          <div class="signal-grid">
+            <div class="signal-card">
+              <span>集中度 <em class="field-hint">前幾大持倉是否過度集中</em></span>
+              <strong id="concentration-score"></strong>
+            </div>
+            <div class="signal-card">
+              <span>美元曝險 <em class="field-hint">資產中受美元匯率影響的比重</em></span>
+              <strong id="usd-score"></strong>
+            </div>
+            <div class="signal-card">
+              <span>防守部位 <em class="field-hint">偏保守或抗震配置的占比</em></span>
+              <strong id="defense-score"></strong>
+            </div>
+            <div class="signal-card">
+              <span>高波動 <em class="field-hint">加密與槓桿等高風險部位占比</em></span>
+              <strong id="volatility-score"></strong>
+            </div>
+          </div>
+        </article>
+
+        <article class="panel">
+          <div class="panel-head">
+            <h3>幣別曝險 <em class="field-hint">依幣別檢視匯率風險分布</em></h3>
+            <span>FX Surface</span>
+          </div>
+          <div id="currency-chart" class="bars compact"></div>
+          <div class="micro-grid" id="fx-micro-grid"></div>
+        </article>
+      </section>
+
+      <section class="intel-grid">
+        <article class="panel">
+          <div class="panel-head">
+            <h3>Top 持倉 <em class="field-hint">目前市值最高的主要部位</em></h3>
+            <span>Position Rank</span>
+          </div>
+          <div id="holdings-table" class="holdings"></div>
+        </article>
+
+        <article class="panel">
+          <div class="panel-head">
+            <h3>持倉熱區 <em class="field-hint">用顏色強度表示部位權重高低</em></h3>
+            <span>Exposure Map</span>
+          </div>
+          <div id="heat-grid" class="heat-grid"></div>
+        </article>
+
+        <article class="panel">
+          <div class="panel-head">
+            <h3>即時提示 <em class="field-hint">依目前配置產出的觀察提醒</em></h3>
+            <span>Action Queue</span>
+          </div>
+          <ul id="alerts" class="alerts"></ul>
+        </article>
+      </section>
+    </main>
+
+    <script src="./app.js"></script>
+  </body>
+</html>
