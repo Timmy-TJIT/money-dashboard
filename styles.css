@@ -144,7 +144,15 @@ body::after {
 .ring-core small,
 .signal-card span,
 .micro-card span,
-.micro-card small {
+.micro-card small,
+.finance-kpi span,
+.finance-kpi small,
+.mover-row small,
+.trend-actions span,
+.trend-summary-main span,
+.trend-summary-delta span,
+.legend-chip span,
+.empty-trend {
   text-transform: uppercase;
   letter-spacing: 0.08em;
   font-size: 12px;
@@ -165,7 +173,12 @@ h3,
 .ring-core strong,
 .signal-card strong,
 .micro-card strong,
-.holding-side span {
+.holding-side span,
+.finance-kpi strong,
+.mover-values span,
+.trend-summary-main strong,
+.trend-summary-delta strong,
+.legend-chip strong {
   font-family: "Chakra Petch", sans-serif;
 }
 
@@ -207,6 +220,274 @@ h3 {
 
 .top-grid {
   grid-template-columns: repeat(4, 1fr);
+}
+
+.finance-layout {
+  display: grid;
+  grid-template-columns: 0.9fr 1.15fr 1fr;
+  gap: 16px;
+  align-items: stretch;
+}
+
+.finance-summary {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+}
+
+.finance-kpi,
+.mover-row,
+.empty-trend {
+  border: 1px solid rgba(98, 229, 255, 0.12);
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.finance-kpi {
+  min-height: 92px;
+  padding: 14px;
+  display: grid;
+  align-content: center;
+  gap: 5px;
+}
+
+.finance-kpi strong {
+  font-size: clamp(26px, 3vw, 40px);
+  line-height: 1;
+}
+
+.finance-movers {
+  display: grid;
+  gap: 10px;
+}
+
+.mover-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 12px;
+  padding: 12px 14px;
+  align-items: center;
+}
+
+.mover-row strong {
+  display: block;
+  margin-top: 4px;
+  font-size: 15px;
+  line-height: 1.35;
+}
+
+.mover-values {
+  display: grid;
+  gap: 4px;
+  text-align: right;
+}
+
+.mover-values span {
+  font-size: 22px;
+}
+
+.mover-row.up .mover-values span {
+  color: var(--lime);
+}
+
+.mover-row.down .mover-values span {
+  color: #ff8a73;
+}
+
+.finance-notes {
+  margin: 0;
+  padding-left: 18px;
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  line-height: 1.7;
+}
+
+.finance-notes li::marker {
+  color: var(--cyan);
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.empty-trend {
+  min-height: 100%;
+  padding: 18px;
+  display: grid;
+  align-content: center;
+  line-height: 1.7;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.trend-panel {
+  display: grid;
+  gap: 14px;
+}
+
+.trend-panel-head {
+  align-items: start;
+  margin-bottom: 2px;
+}
+
+.trend-actions {
+  display: grid;
+  justify-items: end;
+  gap: 10px;
+}
+
+.trend-range {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.trend-range button,
+.legend-chip {
+  font: inherit;
+  color: var(--muted);
+  border: 1px solid rgba(98, 229, 255, 0.14);
+  background: rgba(255, 255, 255, 0.025);
+  cursor: pointer;
+}
+
+.trend-range button {
+  min-height: 32px;
+  padding: 6px 12px;
+}
+
+.trend-range button.is-active,
+.legend-chip.is-active {
+  color: var(--text);
+  border-color: rgba(98, 229, 255, 0.36);
+  background: linear-gradient(180deg, rgba(98, 229, 255, 0.13), rgba(98, 229, 255, 0.04));
+  box-shadow: inset 0 0 18px rgba(98, 229, 255, 0.06);
+}
+
+.trend-summary {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 12px;
+}
+
+.trend-summary-main,
+.trend-summary-delta {
+  min-height: 86px;
+  padding: 14px;
+  display: grid;
+  align-content: center;
+  gap: 7px;
+  border: 1px solid rgba(98, 229, 255, 0.12);
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.trend-summary-main strong {
+  font-size: clamp(25px, 3vw, 38px);
+  line-height: 1;
+}
+
+.trend-summary-delta {
+  min-width: 260px;
+  text-align: right;
+}
+
+.trend-summary-delta strong {
+  font-size: clamp(22px, 2.3vw, 32px);
+  line-height: 1.1;
+}
+
+.trend-summary-delta.up strong {
+  color: var(--lime);
+}
+
+.trend-summary-delta.down strong {
+  color: #ff8a73;
+}
+
+.trend-chart-shell {
+  min-width: 0;
+  overflow-x: auto;
+  border: 1px solid rgba(98, 229, 255, 0.12);
+  background:
+    linear-gradient(180deg, rgba(98, 229, 255, 0.035), rgba(255, 133, 74, 0.02)),
+    rgba(255, 255, 255, 0.015);
+}
+
+.trend-chart {
+  min-width: 720px;
+}
+
+.trend-chart svg {
+  display: block;
+  width: 100%;
+  min-height: 300px;
+}
+
+.trend-grid-line,
+.trend-axis-line {
+  stroke: rgba(98, 229, 255, 0.13);
+  stroke-width: 1;
+}
+
+.trend-axis-line {
+  stroke: rgba(255, 255, 255, 0.12);
+}
+
+.trend-axis-label {
+  fill: var(--muted);
+  font-family: "Chakra Petch", sans-serif;
+  font-size: 12px;
+}
+
+.trend-total-area {
+  fill: url("#trendAreaGradient");
+}
+
+.trend-line {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 0 8px rgba(98, 229, 255, 0.18));
+}
+
+.trend-point {
+  stroke: rgba(4, 10, 17, 0.95);
+  stroke-width: 2;
+}
+
+.trend-legend {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.legend-chip {
+  min-height: 38px;
+  padding: 8px 10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.legend-chip.total {
+  cursor: default;
+}
+
+.legend-chip i {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  box-shadow: 0 0 14px currentColor;
+}
+
+.legend-chip strong {
+  color: var(--text);
+  font-size: 14px;
+}
+
+.trend-empty {
+  min-height: 220px;
 }
 
 .command-grid {
@@ -533,12 +814,14 @@ h3 {
 @media (max-width: 1160px) {
   .top-grid,
   .command-grid,
-  .intel-grid {
+  .intel-grid,
+  .finance-layout {
     grid-template-columns: 1fr 1fr;
   }
 
   .core-panel,
-  .hero {
+  .hero,
+  .finance-notes {
     grid-column: 1 / -1;
   }
 }
@@ -553,6 +836,7 @@ h3 {
   .top-grid,
   .command-grid,
   .intel-grid,
+  .finance-layout,
   .signal-grid,
   .micro-grid,
   .heat-grid {
@@ -561,6 +845,34 @@ h3 {
 
   .hero {
     align-items: start;
+  }
+
+  .trend-panel-head,
+  .trend-summary {
+    grid-template-columns: 1fr;
+  }
+
+  .trend-panel-head {
+    flex-direction: column;
+  }
+
+  .trend-panel-head,
+  .trend-actions,
+  .trend-summary-delta {
+    justify-items: start;
+    text-align: left;
+  }
+
+  .trend-summary-delta {
+    min-width: 0;
+  }
+
+  .trend-range {
+    justify-content: flex-start;
+  }
+
+  .trend-chart {
+    min-width: 680px;
   }
 
   .bar-row,

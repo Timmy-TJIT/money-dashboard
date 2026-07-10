@@ -1,6 +1,12 @@
 const SHEET_CONFIG = {
-  spreadsheetId: "1EKyFu9M-ttTUX3KUOq-j19upf_YhIhJv_ryxc6lJerU",
+  spreadsheetId: "1VzCLGTGmk9jt0Nea1nEa7ihcCHzklnNNhEKRPdvjr60",
   sheetName: "dashboard_feed",
+};
+
+const TREND_CONFIG = {
+  dailySheetName: "daily_snapshots",
+  portfolioSheetName: "portfolio_snapshots",
+  defaultRange: "all",
 };
 
 const fallbackSnapshot = {
@@ -9,16 +15,16 @@ const fallbackSnapshot = {
   total: 2520324,
   positions: [
     { category: "基金", name: "國泰科技生化基金", twd: 768287, currency: "TWD", ratio: 30.48, account: "國泰", note: "" },
-    { category: "美股", name: "VOO (美股)", twd: 566415, currency: "USD", ratio: 22.47, account: "", note: "" },
-    { category: "台股", name: "國泰永續高股息00878", twd: 168420, currency: "TWD", ratio: 6.68, account: "", note: "" },
+    { category: "美股", name: "VOO (美股)", symbol: "VOO", twd: 566415, currency: "USD", ratio: 22.47, dayChangePct: 0, account: "", note: "" },
+    { category: "台股", name: "國泰永續高股息00878", symbol: "00878", twd: 168420, currency: "TWD", ratio: 6.68, dayChangePct: 0, account: "", note: "" },
     { category: "基金", name: "國泰美國ESG基金", twd: 163422, currency: "TWD", ratio: 6.48, account: "國泰", note: "" },
-    { category: "美股", name: "NVDA", twd: 150327, currency: "USD", ratio: 5.96, account: "", note: "" },
-    { category: "台股", name: "台積電2330", twd: 142100, currency: "TWD", ratio: 5.64, account: "", note: "" },
-    { category: "台股", name: "0050", twd: 99129, currency: "TWD", ratio: 3.93, account: "", note: "" },
-    { category: "台股", name: "國泰網路資安00875", twd: 79080, currency: "TWD", ratio: 3.14, account: "", note: "" },
+    { category: "美股", name: "NVDA", symbol: "NVDA", twd: 150327, currency: "USD", ratio: 5.96, dayChangePct: 0, account: "", note: "" },
+    { category: "台股", name: "台積電2330", symbol: "2330", twd: 142100, currency: "TWD", ratio: 5.64, dayChangePct: 0, account: "", note: "" },
+    { category: "台股", name: "0050", symbol: "0050", twd: 99129, currency: "TWD", ratio: 3.93, dayChangePct: 0, account: "", note: "" },
+    { category: "台股", name: "國泰網路資安00875", symbol: "00875", twd: 79080, currency: "TWD", ratio: 3.14, dayChangePct: 0, account: "", note: "" },
     { category: "活存", name: "國泰 (活存)", twd: 70615, currency: "TWD", ratio: 2.8, account: "國泰", note: "" },
-    { category: "美股", name: "TSLA", twd: 63112, currency: "USD", ratio: 2.5, account: "", note: "" },
-    { category: "台股", name: "0050正二", twd: 51180, currency: "TWD", ratio: 2.03, account: "", note: "" },
+    { category: "美股", name: "TSLA", symbol: "TSLA", twd: 63112, currency: "USD", ratio: 2.5, dayChangePct: 0, account: "", note: "" },
+    { category: "台股", name: "0050正二", symbol: "00631L", twd: 51180, currency: "TWD", ratio: 2.03, dayChangePct: 0, account: "", note: "" },
     { category: "外幣", name: "國泰-美金", twd: 47282, currency: "USD", ratio: 1.88, account: "國泰", note: "cash" },
     { category: "台股", name: "英業達", twd: 45750, currency: "TWD", ratio: 1.82, account: "", note: "" },
     { category: "活存", name: "遠東", twd: 33976, currency: "TWD", ratio: 1.35, account: "遠東", note: "" },
@@ -40,6 +46,8 @@ const formatTwd = (value) =>
 
 const formatPct = (value) => `${(value || 0).toFixed(1)}%`;
 
+const formatSignedTwd = (value) => `${value >= 0 ? "+" : "-"}${formatTwd(Math.abs(value))}`;
+
 const sumBy = (items, key) =>
   items.reduce((acc, item) => {
     acc[item[key]] = (acc[item[key]] || 0) + item.twd;
@@ -56,8 +64,8 @@ function toNumber(value) {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
-function getGvizUrl() {
-  const { spreadsheetId, sheetName } = SHEET_CONFIG;
+function getGvizUrl(sheetName = SHEET_CONFIG.sheetName) {
+  const { spreadsheetId } = SHEET_CONFIG;
   return `https://docs.google.com/spreadsheets/d/${spreadsheetId}/gviz/tq?sheet=${encodeURIComponent(
     sheetName
   )}&tqx=out:json`;
@@ -116,6 +124,10 @@ function snapshotFromRows(rows) {
       riskBucket: row.risk_bucket || "",
       account: row.account || "",
       priceUpdatedAt: row.price_updated_at || "",
+      dayChange: toNumber(row.day_change),
+      dayChangePct: toNumber(row.day_change_pct),
+      previousClose: toNumber(row.previous_close),
+      financeSource: row.finance_source || "",
       note: row.note || "",
     }))
     .filter((item) => item.name && item.twd > 0);
@@ -148,6 +160,16 @@ async function loadSheetSnapshot() {
   return snapshotFromRows(rows);
 }
 
+async function loadSheetRows(sheetName) {
+  const response = await fetch(getGvizUrl(sheetName));
+  if (!response.ok) {
+    throw new Error(`Failed to load ${sheetName}: ${response.status}`);
+  }
+
+  const text = await response.text();
+  return extractSheetRows(parseGvizResponse(text));
+}
+
 function renderBars(containerId, items, formatter = formatPct) {
   const container = document.getElementById(containerId);
   container.innerHTML = items
@@ -168,7 +190,6 @@ function renderBars(containerId, items, formatter = formatPct) {
 function renderHoldings(positions) {
   const container = document.getElementById("holdings-table");
   container.innerHTML = positions
-    .slice(0, 8)
     .map(
       (item, index) => `
         <div class="holding-row">
@@ -224,6 +245,436 @@ function renderFxGrid(currencyTotals, total) {
       `
     )
     .join("");
+}
+
+function isGoogleFinanceTrackable(item) {
+  return Boolean(item.symbol) && ["美股", "台股"].includes(item.category);
+}
+
+function renderGoogleFinanceWatch(positions, total) {
+  const tracked = positions.filter(isGoogleFinanceTrackable);
+  const withTrend = tracked
+    .filter((item) => Number.isFinite(item.dayChangePct) && item.dayChangePct !== 0)
+    .map((item) => ({
+      ...item,
+      portfolioImpact: (item.ratio * item.dayChangePct) / 100,
+    }))
+    .sort((a, b) => Math.abs(b.portfolioImpact) - Math.abs(a.portfolioImpact));
+  const summary = document.getElementById("finance-summary");
+  const movers = document.getElementById("finance-movers");
+  const notes = document.getElementById("finance-notes");
+  const trackedValue = tracked.reduce((sum, item) => sum + item.twd, 0);
+  const weightedMove = withTrend.reduce((sum, item) => sum + item.portfolioImpact, 0);
+  const upCount = withTrend.filter((item) => item.dayChangePct > 0).length;
+  const downCount = withTrend.filter((item) => item.dayChangePct < 0).length;
+  const coverageRatio = total ? (trackedValue / total) * 100 : 0;
+  const topMover = withTrend[0];
+  const trendTone = weightedMove > 0.12 ? "偏多" : weightedMove < -0.12 ? "偏空" : "震盪";
+
+  summary.innerHTML = [
+    { label: "追蹤覆蓋", value: formatPct(coverageRatio), note: `${tracked.length} 檔 Google Finance 標的` },
+    { label: "加權日變動", value: `${weightedMove >= 0 ? "+" : ""}${weightedMove.toFixed(2)}%`, note: `目前盤面 ${trendTone}` },
+    { label: "漲跌家數", value: `${upCount} / ${downCount}`, note: "上漲 / 下跌" },
+  ]
+    .map(
+      (item) => `
+        <div class="finance-kpi">
+          <span>${item.label}</span>
+          <strong>${item.value}</strong>
+          <small>${item.note}</small>
+        </div>
+      `
+    )
+    .join("");
+
+  movers.innerHTML =
+    withTrend.length > 0
+      ? withTrend
+          .slice(0, 5)
+          .map((item) => {
+            const direction = item.dayChangePct >= 0 ? "up" : "down";
+            return `
+              <div class="mover-row ${direction}">
+                <div>
+                  <small>${item.symbol} / ${item.category}</small>
+                  <strong>${item.name}</strong>
+                </div>
+                <div class="mover-values">
+                  <span>${item.dayChangePct >= 0 ? "+" : ""}${formatPct(item.dayChangePct)}</span>
+                  <small>權重影響 ${item.portfolioImpact >= 0 ? "+" : ""}${item.portfolioImpact.toFixed(2)}%</small>
+                </div>
+              </div>
+            `;
+          })
+          .join("")
+      : `<div class="empty-trend">尚未取得 Google Finance 漲跌資料。執行 Apps Script 的「刷新 prices」後，這裡會顯示日內趨勢。</div>`;
+
+  const notesList = [
+    topMover
+      ? `今天最影響組合的標的是 ${topMover.name}，對總資產約 ${topMover.portfolioImpact >= 0 ? "+" : ""}${topMover.portfolioImpact.toFixed(2)}%。`
+      : "目前只有價格或權重資料，還沒有可用的 Google Finance 日漲跌欄位。",
+    `Google Finance 可追蹤部位約占總資產 ${formatPct(coverageRatio)}，基金、現金與加密仍以手動或其他資料源觀察。`,
+    Math.abs(weightedMove) >= 0.35
+      ? "加權日變動已經明顯，適合回頭看持倉清單與集中度是否同方向放大。"
+      : "加權日變動不大，目前更像部位內部輪動，先觀察不用急著調整。",
+  ];
+
+  notes.innerHTML = notesList.map((item) => `<li>${item}</li>`).join("");
+}
+
+const TREND_CATEGORY_COLORS = ["#ff854a", "#a1ff6c", "#ffd37a", "#b58cff", "#7aa7ff", "#ff8a73", "#7cf3d5", "#f5a3ff"];
+const trendState = {
+  range: TREND_CONFIG.defaultRange,
+  totalSeries: [],
+  categories: [],
+  visibleCategories: new Set(),
+};
+
+function padDatePart(value) {
+  return String(value).padStart(2, "0");
+}
+
+function normalizeSheetDate(value) {
+  if (!value) return "";
+  const text = String(value).trim();
+  const gvizDate = text.match(/^Date\((\d{4}),(\d{1,2}),(\d{1,2})/);
+  if (gvizDate) {
+    const year = gvizDate[1];
+    const month = padDatePart(Number(gvizDate[2]) + 1);
+    const day = padDatePart(gvizDate[3]);
+    return `${year}-${month}-${day}`;
+  }
+
+  const dashed = text.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (dashed) {
+    return `${dashed[1]}-${padDatePart(dashed[2])}-${padDatePart(dashed[3])}`;
+  }
+
+  const slashed = text.match(/^(\d{4})\/(\d{1,2})\/(\d{1,2})/);
+  if (slashed) {
+    return `${slashed[1]}-${padDatePart(slashed[2])}-${padDatePart(slashed[3])}`;
+  }
+
+  return "";
+}
+
+function formatCompactTwd(value) {
+  const amount = Math.abs(value || 0);
+  const sign = value < 0 ? "-" : "";
+  if (amount >= 100000000) {
+    return `${sign}${(amount / 100000000).toFixed(1)}億`;
+  }
+  if (amount >= 10000) {
+    return `${sign}${(amount / 10000).toFixed(1)}萬`;
+  }
+  return `${sign}${Math.round(amount).toLocaleString("zh-TW")}`;
+}
+
+function dateKeyToTime(dateKey) {
+  return new Date(`${dateKey}T00:00:00`).getTime();
+}
+
+function dateFromTime(time) {
+  const date = new Date(time);
+  return `${date.getFullYear()}-${padDatePart(date.getMonth() + 1)}-${padDatePart(date.getDate())}`;
+}
+
+function buildDailyTrendRows(rows) {
+  const latestCategoryByDate = new Map();
+
+  rows.forEach((row) => {
+    const date = normalizeSheetDate(row.snapshot_date);
+    const category = String(row.category || "").trim();
+    const value = Math.round(toNumber(row.market_value_twd));
+    if (!date || !category || value <= 0) {
+      return;
+    }
+    latestCategoryByDate.set(`${date}::${category}`, { date, category, value });
+  });
+
+  const totalByDate = new Map();
+  const pointsByCategory = new Map();
+  latestCategoryByDate.forEach((point) => {
+    totalByDate.set(point.date, (totalByDate.get(point.date) || 0) + point.value);
+    if (!pointsByCategory.has(point.category)) {
+      pointsByCategory.set(point.category, []);
+    }
+    pointsByCategory.get(point.category).push({ date: point.date, value: point.value });
+  });
+
+  const totalSeries = Array.from(totalByDate, ([date, value]) => ({ date, value })).sort((a, b) =>
+    a.date.localeCompare(b.date)
+  );
+  const categorySeries = Array.from(pointsByCategory, ([name, points], index) => {
+    const sortedPoints = points.sort((a, b) => a.date.localeCompare(b.date));
+    return {
+      name,
+      points: sortedPoints,
+      latest: sortedPoints[sortedPoints.length - 1]?.value || 0,
+      color: TREND_CATEGORY_COLORS[index % TREND_CATEGORY_COLORS.length],
+    };
+  }).sort((a, b) => b.latest - a.latest);
+
+  return { totalSeries, categorySeries };
+}
+
+function buildPortfolioTrendRows(rows) {
+  const latestByDate = new Map();
+  rows.forEach((row) => {
+    const date = normalizeSheetDate(row.snapshot_at);
+    const value = Math.round(toNumber(row.total_market_value_twd));
+    if (!date || value <= 0) {
+      return;
+    }
+    latestByDate.set(date, { date, value });
+  });
+
+  return Array.from(latestByDate.values()).sort((a, b) => a.date.localeCompare(b.date));
+}
+
+function mergeTotalTrendSeries(dailySeries, portfolioSeries) {
+  const merged = new Map();
+  portfolioSeries.forEach((point) => merged.set(point.date, point));
+  dailySeries.forEach((point) => merged.set(point.date, point));
+  return Array.from(merged.values()).sort((a, b) => a.date.localeCompare(b.date));
+}
+
+function getRangeStartDate(series, selectedRange) {
+  if (selectedRange === "all" || series.length === 0) {
+    return "";
+  }
+
+  const days = Number(selectedRange);
+  if (!Number.isFinite(days) || series.length <= days) {
+    return "";
+  }
+
+  const latest = series[series.length - 1];
+  return dateFromTime(dateKeyToTime(latest.date) - (days - 1) * 24 * 60 * 60 * 1000);
+}
+
+function filterTrendPoints(points, startDate) {
+  return startDate ? points.filter((point) => point.date >= startDate) : [...points];
+}
+
+function getTrendDomain(seriesList) {
+  const dates = seriesList.flatMap((series) => series.points.map((point) => point.date)).sort();
+  const values = seriesList.flatMap((series) => series.points.map((point) => point.value));
+  if (dates.length === 0 || values.length === 0) {
+    return null;
+  }
+
+  const minValue = Math.min(...values);
+  const maxValue = Math.max(...values);
+  const spread = Math.max(maxValue - minValue, maxValue * 0.04, 1);
+
+  return {
+    startDate: dates[0],
+    endDate: dates[dates.length - 1],
+    minValue: Math.max(0, minValue - spread * 0.18),
+    maxValue: maxValue + spread * 0.18,
+  };
+}
+
+function buildLinePath(points, xForDate, yForValue) {
+  if (points.length < 2) {
+    return "";
+  }
+  return points.map((point, index) => `${index === 0 ? "M" : "L"} ${xForDate(point.date)} ${yForValue(point.value)}`).join(" ");
+}
+
+function buildTrendSvg(totalSeries, categorySeries) {
+  const visibleSeries = [
+    { name: "總資產", points: totalSeries, color: "#62e5ff", width: 3, area: true },
+    ...categorySeries
+      .filter((item) => trendState.visibleCategories.has(item.name))
+      .map((item) => ({ name: item.name, points: item.points, color: item.color, width: 1.8, area: false })),
+  ].filter((series) => series.points.length > 0);
+  const domain = getTrendDomain(visibleSeries);
+  if (!domain) {
+    return "";
+  }
+
+  const width = 980;
+  const height = 360;
+  const margin = { top: 26, right: 28, bottom: 48, left: 86 };
+  const plotWidth = width - margin.left - margin.right;
+  const plotHeight = height - margin.top - margin.bottom;
+  const startTime = dateKeyToTime(domain.startDate);
+  const endTime = dateKeyToTime(domain.endDate);
+  const valueRange = domain.maxValue - domain.minValue || 1;
+  const xForDate = (date) =>
+    startTime === endTime ? margin.left + plotWidth / 2 : margin.left + ((dateKeyToTime(date) - startTime) / (endTime - startTime)) * plotWidth;
+  const yForValue = (value) => margin.top + ((domain.maxValue - value) / valueRange) * plotHeight;
+  const yTicks = Array.from({ length: 4 }, (_, index) => {
+    const ratio = index / 3;
+    const value = domain.maxValue - valueRange * ratio;
+    const y = margin.top + plotHeight * ratio;
+    return { value, y };
+  });
+  const totalDates = totalSeries.map((point) => point.date);
+  const middleDate = totalDates[Math.floor((totalDates.length - 1) / 2)] || domain.startDate;
+  const xTicks = Array.from(new Set([domain.startDate, middleDate, domain.endDate]));
+  const totalAreaPath =
+    totalSeries.length > 1
+      ? `${buildLinePath(totalSeries, xForDate, yForValue)} L ${xForDate(totalSeries[totalSeries.length - 1].date)} ${margin.top + plotHeight} L ${xForDate(
+          totalSeries[0].date
+        )} ${margin.top + plotHeight} Z`
+      : "";
+
+  const gridMarkup = yTicks
+    .map(
+      (tick) => `
+        <line class="trend-grid-line" x1="${margin.left}" y1="${tick.y}" x2="${width - margin.right}" y2="${tick.y}"></line>
+        <text class="trend-axis-label" x="${margin.left - 12}" y="${tick.y + 4}" text-anchor="end">${formatCompactTwd(tick.value)}</text>
+      `
+    )
+    .join("");
+  const xAxisMarkup = xTicks
+    .map((date, index) => {
+      const anchor = index === 0 ? "start" : index === xTicks.length - 1 ? "end" : "middle";
+      return `<text class="trend-axis-label" x="${xForDate(date)}" y="${height - 15}" text-anchor="${anchor}">${date.slice(5)}</text>`;
+    })
+    .join("");
+  const areaMarkup = totalAreaPath ? `<path class="trend-total-area" d="${totalAreaPath}"></path>` : "";
+  const lineMarkup = visibleSeries
+    .map((series) => {
+      const path = buildLinePath(series.points, xForDate, yForValue);
+      const dots = series.points
+        .map((point) => `<circle class="trend-point" cx="${xForDate(point.date)}" cy="${yForValue(point.value)}" r="${series.area ? 4 : 3}" fill="${series.color}"></circle>`)
+        .join("");
+      return `${path ? `<path class="trend-line" d="${path}" stroke="${series.color}" stroke-width="${series.width}"></path>` : ""}${dots}`;
+    })
+    .join("");
+
+  return `
+    <svg viewBox="0 0 ${width} ${height}" role="img" aria-label="資產走勢折線圖">
+      <defs>
+        <linearGradient id="trendAreaGradient" x1="0" x2="0" y1="0" y2="1">
+          <stop offset="0%" stop-color="#62e5ff" stop-opacity="0.28"></stop>
+          <stop offset="100%" stop-color="#62e5ff" stop-opacity="0"></stop>
+        </linearGradient>
+      </defs>
+      ${gridMarkup}
+      ${areaMarkup}
+      ${lineMarkup}
+      <line class="trend-axis-line" x1="${margin.left}" y1="${margin.top + plotHeight}" x2="${width - margin.right}" y2="${margin.top + plotHeight}"></line>
+      ${xAxisMarkup}
+    </svg>
+  `;
+}
+
+function renderTrendSummary(totalSeries, selectedRange) {
+  const summary = document.getElementById("trend-summary");
+  const start = totalSeries[0];
+  const latest = totalSeries[totalSeries.length - 1];
+  const change = latest.value - start.value;
+  const changePct = start.value ? (change / start.value) * 100 : 0;
+  const tone = change > 0 ? "up" : change < 0 ? "down" : "flat";
+  const rangeLabel = selectedRange === "all" ? "全部" : `近${selectedRange}天`;
+
+  summary.innerHTML = `
+    <div class="trend-summary-main">
+      <span>${rangeLabel} / 起點 → 最新</span>
+      <strong>${formatCompactTwd(start.value)} → ${formatCompactTwd(latest.value)}</strong>
+    </div>
+    <div class="trend-summary-delta ${tone}">
+      <span>變化</span>
+      <strong>${formatSignedTwd(change)} / ${change >= 0 ? "+" : ""}${formatPct(changePct)}</strong>
+    </div>
+  `;
+}
+
+function renderTrendLegend(categories) {
+  const legend = document.getElementById("trend-legend");
+  legend.innerHTML = [
+    `<div class="legend-chip total is-active"><i style="background:#62e5ff"></i><span>總資產</span><strong>${formatCompactTwd(
+      trendState.totalSeries[trendState.totalSeries.length - 1]?.value || 0
+    )}</strong></div>`,
+    ...categories.map(
+      (item) => `
+        <button type="button" class="legend-chip ${trendState.visibleCategories.has(item.name) ? "is-active" : ""}" data-category="${item.name}">
+          <i style="background:${item.color}"></i>
+          <span>${item.name}</span>
+          <strong>${formatCompactTwd(item.latest)}</strong>
+        </button>
+      `
+    ),
+  ].join("");
+}
+
+function renderTrendEmpty() {
+  document.getElementById("trend-summary").hidden = true;
+  document.querySelector(".trend-chart-shell").hidden = true;
+  document.getElementById("trend-legend").hidden = true;
+  document.getElementById("trend-empty").hidden = false;
+}
+
+function renderTrendPanel() {
+  if (trendState.totalSeries.length === 0) {
+    renderTrendEmpty();
+    return;
+  }
+
+  const startDate = getRangeStartDate(trendState.totalSeries, trendState.range);
+  const totalSeries = filterTrendPoints(trendState.totalSeries, startDate);
+  const categories = trendState.categories.map((item) => ({
+    ...item,
+    points: filterTrendPoints(item.points, startDate),
+  }));
+
+  document.getElementById("trend-summary").hidden = false;
+  document.querySelector(".trend-chart-shell").hidden = false;
+  document.getElementById("trend-legend").hidden = false;
+  document.getElementById("trend-empty").hidden = true;
+  renderTrendSummary(totalSeries, trendState.range);
+  document.getElementById("trend-chart").innerHTML = buildTrendSvg(totalSeries, categories);
+  renderTrendLegend(trendState.categories);
+}
+
+function initTrendControls() {
+  document.getElementById("trend-range")?.addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-range]");
+    if (!button) return;
+    trendState.range = button.dataset.range;
+    document.querySelectorAll("#trend-range button").forEach((item) => item.classList.toggle("is-active", item === button));
+    renderTrendPanel();
+  });
+
+  document.getElementById("trend-legend")?.addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-category]");
+    if (!button) return;
+    const category = button.dataset.category;
+    if (trendState.visibleCategories.has(category)) {
+      trendState.visibleCategories.delete(category);
+    } else {
+      trendState.visibleCategories.add(category);
+    }
+    renderTrendPanel();
+  });
+}
+
+async function bootTrendLines() {
+  initTrendControls();
+  const [dailyResult, portfolioResult] = await Promise.allSettled([
+    loadSheetRows(TREND_CONFIG.dailySheetName),
+    loadSheetRows(TREND_CONFIG.portfolioSheetName),
+  ]);
+
+  if (dailyResult.status === "rejected") {
+    console.warn("daily_snapshots unavailable:", dailyResult.reason);
+  }
+  if (portfolioResult.status === "rejected") {
+    console.warn("portfolio_snapshots unavailable:", portfolioResult.reason);
+  }
+
+  const dailyRows = dailyResult.status === "fulfilled" ? dailyResult.value : [];
+  const portfolioRows = portfolioResult.status === "fulfilled" ? portfolioResult.value : [];
+  const dailyTrend = buildDailyTrendRows(dailyRows);
+  const portfolioSeries = buildPortfolioTrendRows(portfolioRows);
+  trendState.totalSeries = mergeTotalTrendSeries(dailyTrend.totalSeries, portfolioSeries);
+  trendState.categories = dailyTrend.categorySeries;
+  renderTrendPanel();
 }
 
 function renderAlerts(metrics) {
@@ -309,6 +760,7 @@ function hydrate(snapshot, meta = {}) {
   renderHoldings(sorted);
   renderHeatGrid(sorted);
   renderFxGrid(currencyTotals, total);
+  renderGoogleFinanceWatch(sorted, total);
   renderAlerts({
     topTwoRatio,
     liquidityAssets,
@@ -332,3 +784,4 @@ async function boot() {
 }
 
 boot();
+bootTrendLines();
