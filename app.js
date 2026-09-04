@@ -7,6 +7,7 @@ const TREND_CONFIG = {
   dailySheetName: "daily_snapshots",
   portfolioSheetName: "portfolio_snapshots",
   defaultRange: "all",
+  defaultLabels: "key",
 };
 
 const fallbackSnapshot = {
@@ -325,9 +326,11 @@ function renderGoogleFinanceWatch(positions, total) {
 const TREND_CATEGORY_COLORS = ["#ff854a", "#a1ff6c", "#ffd37a", "#b58cff", "#7aa7ff", "#ff8a73", "#7cf3d5", "#f5a3ff"];
 const trendState = {
   range: TREND_CONFIG.defaultRange,
+  labels: TREND_CONFIG.defaultLabels,
   totalSeries: [],
   categories: [],
   visibleCategories: new Set(),
+  tooltipIndex: new Map(),
 };
 
 function padDatePart(value) {
@@ -483,6 +486,130 @@ function buildLinePath(points, xForDate, yForValue) {
   return points.map((point, index) => `${index === 0 ? "M" : "L"} ${xForDate(point.date)} ${yForValue(point.value)}`).join(" ");
 }
 
+function selectLabelIndexes(points, mode, xForDate, minGap) {
+  if (mode === "off" || points.length === 0) {
+    return new Set();
+  }
+  if (points.length === 1) {
+    return new Set([0]);
+  }
+
+  let maxIndex = 0;
+  let minIndex = 0;
+  points.forEach((point, index) => {
+    if (point.value > points[maxIndex].value) maxIndex = index;
+    if (point.value < points[minIndex].value) minIndex = index;
+  });
+  const anchors = new Set([0, points.length - 1, maxIndex, minIndex]);
+  if (mode === "key") {
+    return anchors;
+  }
+
+  // 密集模式：先保留關鍵點，再依最小水平間距補上其他點，避免文字互相重疊
+  const anchorXs = Array.from(anchors, (index) => xForDate(points[index].date));
+  const chosen = new Set(anchors);
+  let lastX = -Infinity;
+  points.forEach((point, index) => {
+    const x = xForDate(point.date);
+    if (anchors.has(index)) {
+      lastX = x;
+      return;
+    }
+    if (x - lastX < minGap) return;
+    if (anchorXs.some((anchorX) => Math.abs(anchorX - x) < minGap)) return;
+    chosen.add(index);
+    lastX = x;
+  });
+  return chosen;
+}
+
+function estimateLabelWidth(text) {
+  // 估算 font-size 11 的文字寬度（CJK 字元約兩倍寬），用來做碰撞檢查
+  let width = 0;
+  for (const char of text) {
+    width += /[\u4e00-\u9fff\u3000-\u303f]/.test(char) ? 11.5 : 6.3;
+  }
+  return width + 4;
+}
+
+function buildTrendLabels(points, geometry) {
+  const { mode, xForDate, yForValue, left, right, top, bottom } = geometry;
+  const indexes = selectLabelIndexes(points, mode, xForDate, mode === "all" ? 30 : 56);
+  if (indexes.size === 0) {
+    return "";
+  }
+
+  const dense = mode === "all";
+  const placed = [];
+  const overlaps = (box) =>
+    placed.some((other) => Math.abs(box.cx - other.cx) < (box.w + other.w) / 2 + 3 && Math.abs(box.cy - other.cy) < 14);
+
+  const candidates = Array.from(indexes)
+    .sort((a, b) => a - b)
+    .map((index, order) => ({ index, order, isAnchor: false }));
+  // 首、尾、最高、最低這四個關鍵點優先佔位，其他點遇到重疊就讓位
+  const anchorSet = selectLabelIndexes(points, "key", xForDate, 0);
+  candidates.forEach((item) => {
+    item.isAnchor = anchorSet.has(item.index);
+  });
+  const ordered = [...candidates.filter((item) => item.isAnchor), ...candidates.filter((item) => !item.isAnchor)];
+
+  const drawn = new Map();
+  ordered.forEach(({ index, order, isAnchor }) => {
+    const point = points[index];
+    const x = xForDate(point.date);
+    const y = yForValue(point.value);
+    const text = formatCompactTwd(point.value);
+    const w = estimateLabelWidth(text);
+    const prev = points[index - 1];
+    const next = points[index + 1];
+    const isTrough = prev && next ? point.value <= prev.value && point.value <= next.value : Boolean(prev) && point.value < prev.value;
+    const preferBelow = dense ? order % 2 === 1 : isTrough;
+
+    const options = [preferBelow ? 20 : -13, preferBelow ? -13 : 20];
+    let chosen = null;
+    for (const dy of options) {
+      const cy = y + dy;
+      if (cy < top + 9 || cy > bottom - 4) continue;
+      const box = { cx: x, cy, w };
+      if (!overlaps(box)) {
+        chosen = box;
+        break;
+      }
+    }
+    if (!chosen && isAnchor) {
+      chosen = { cx: x, cy: clamp(y + options[0], top + 9, bottom - 4), w };
+    }
+    if (!chosen) return;
+
+    placed.push(chosen);
+    const anchor = x <= left + 26 ? "start" : x >= right - 26 ? "end" : "middle";
+    drawn.set(index, `<text class="trend-point-label" x="${x}" y="${chosen.cy}" text-anchor="${anchor}">${text}</text>`);
+  });
+
+  return Array.from(drawn.keys())
+    .sort((a, b) => a - b)
+    .map((index) => drawn.get(index))
+    .join("");
+}
+
+function buildTooltipIndex(totalSeries, categorySeries) {
+  const index = new Map();
+  totalSeries.forEach((point) => {
+    index.set(point.date, { date: point.date, total: point.value, rows: [] });
+  });
+  categorySeries.forEach((series) => {
+    series.points.forEach((point) => {
+      const entry = index.get(point.date);
+      if (entry) {
+        entry.rows.push({ name: series.name, color: series.color, value: point.value });
+      }
+    });
+  });
+  index.forEach((entry) => entry.rows.sort((a, b) => b.value - a.value));
+  return index;
+}
+
 function buildTrendSvg(totalSeries, categorySeries) {
   const visibleSeries = [
     { name: "總資產", points: totalSeries, color: "#62e5ff", width: 3, area: true },
@@ -541,9 +668,39 @@ function buildTrendSvg(totalSeries, categorySeries) {
     .map((series) => {
       const path = buildLinePath(series.points, xForDate, yForValue);
       const dots = series.points
-        .map((point) => `<circle class="trend-point" cx="${xForDate(point.date)}" cy="${yForValue(point.value)}" r="${series.area ? 4 : 3}" fill="${series.color}"></circle>`)
+        .map(
+          (point) =>
+            `<circle class="trend-point" data-date="${point.date}" cx="${xForDate(point.date)}" cy="${yForValue(point.value)}" r="${
+              series.area ? 4 : 3
+            }" fill="${series.color}"></circle>`
+        )
         .join("");
       return `${path ? `<path class="trend-line" d="${path}" stroke="${series.color}" stroke-width="${series.width}"></path>` : ""}${dots}`;
+    })
+    .join("");
+
+  const labelMarkup = buildTrendLabels(totalSeries, {
+    mode: trendState.labels,
+    xForDate,
+    yForValue,
+    left: margin.left,
+    right: width - margin.right,
+    top: margin.top,
+    bottom: margin.top + plotHeight,
+  });
+
+  const lastIndex = totalSeries.length - 1;
+  const hitMarkup = totalSeries
+    .map((point, index) => {
+      const x = xForDate(point.date);
+      const prevX = index > 0 ? xForDate(totalSeries[index - 1].date) : x;
+      const nextX = index < lastIndex ? xForDate(totalSeries[index + 1].date) : x;
+      const left = index === 0 ? margin.left : (x + prevX) / 2;
+      const right = index === lastIndex ? width - margin.right : (x + nextX) / 2;
+      const ratio = plotHeight ? (yForValue(point.value) - margin.top) / plotHeight : 0;
+      return `<rect class="trend-hit" data-date="${point.date}" data-x="${x.toFixed(2)}" data-ratio="${ratio.toFixed(4)}" x="${left.toFixed(
+        2
+      )}" y="${margin.top}" width="${Math.max(right - left, 1).toFixed(2)}" height="${plotHeight}"></rect>`;
     })
     .join("");
 
@@ -557,9 +714,12 @@ function buildTrendSvg(totalSeries, categorySeries) {
       </defs>
       ${gridMarkup}
       ${areaMarkup}
+      <line class="trend-crosshair" x1="0" y1="${margin.top}" x2="0" y2="${margin.top + plotHeight}" opacity="0"></line>
       ${lineMarkup}
+      ${labelMarkup}
       <line class="trend-axis-line" x1="${margin.left}" y1="${margin.top + plotHeight}" x2="${width - margin.right}" y2="${margin.top + plotHeight}"></line>
       ${xAxisMarkup}
+      ${hitMarkup}
     </svg>
   `;
 }
@@ -628,8 +788,82 @@ function renderTrendPanel() {
   document.getElementById("trend-legend").hidden = false;
   document.getElementById("trend-empty").hidden = true;
   renderTrendSummary(totalSeries, trendState.range);
-  document.getElementById("trend-chart").innerHTML = buildTrendSvg(totalSeries, categories);
+  const visibleCategories = categories.filter((item) => trendState.visibleCategories.has(item.name));
+  trendState.tooltipIndex = buildTooltipIndex(totalSeries, visibleCategories);
+  const chart = document.getElementById("trend-chart");
+  chart.innerHTML = buildTrendSvg(totalSeries, categories) + '<div class="trend-tooltip" hidden></div>';
+  bindTrendHover(chart);
   renderTrendLegend(trendState.categories);
+}
+
+function hideTrendTooltip(chart) {
+  const tooltip = chart.querySelector(".trend-tooltip");
+  if (tooltip) tooltip.hidden = true;
+  const crosshair = chart.querySelector(".trend-crosshair");
+  if (crosshair) crosshair.setAttribute("opacity", "0");
+  chart.querySelectorAll(".trend-point.is-active").forEach((dot) => dot.classList.remove("is-active"));
+}
+
+function showTrendTooltip(chart, hit) {
+  const entry = trendState.tooltipIndex.get(hit.dataset.date);
+  if (!entry) return;
+
+  const tooltip = chart.querySelector(".trend-tooltip");
+  const crosshair = chart.querySelector(".trend-crosshair");
+  const x = hit.dataset.x;
+  if (crosshair) {
+    crosshair.setAttribute("x1", x);
+    crosshair.setAttribute("x2", x);
+    crosshair.setAttribute("opacity", "1");
+  }
+
+  chart.querySelectorAll(".trend-point.is-active").forEach((dot) => dot.classList.remove("is-active"));
+  chart.querySelectorAll(`.trend-point[data-date="${entry.date}"]`).forEach((dot) => dot.classList.add("is-active"));
+
+  tooltip.innerHTML = `
+    <span class="trend-tooltip-date">${entry.date}</span>
+    <div class="trend-tooltip-row is-total"><i style="background:#62e5ff"></i><span>總資產</span><strong>${formatTwd(entry.total)}</strong></div>
+    ${entry.rows
+      .map(
+        (row) =>
+          `<div class="trend-tooltip-row"><i style="background:${row.color}"></i><span>${row.name}</span><strong>${formatTwd(row.value)}</strong></div>`
+      )
+      .join("")}
+  `;
+  tooltip.hidden = false;
+
+  const chartRect = chart.getBoundingClientRect();
+  const hitRect = hit.getBoundingClientRect();
+  const pointX = hitRect.left - chartRect.left + hitRect.width / 2;
+  const pointY = hitRect.top - chartRect.top + hitRect.height * Number(hit.dataset.ratio || 0);
+  const left = clamp(pointX - tooltip.offsetWidth / 2, 8, Math.max(chart.clientWidth - tooltip.offsetWidth - 8, 8));
+  let top = pointY - tooltip.offsetHeight - 16;
+  if (top < 4) {
+    top = pointY + 18;
+  }
+  // 夾在圖表框內，否則外層 overflow 容器會冒出捲軸
+  top = clamp(top, 4, Math.max(chart.clientHeight - tooltip.offsetHeight - 4, 4));
+  tooltip.style.left = `${left}px`;
+  tooltip.style.top = `${top}px`;
+}
+
+function bindTrendHover(chart) {
+  const svg = chart.querySelector("svg");
+  if (!svg) return;
+
+  svg.addEventListener("pointermove", (event) => {
+    const hit = event.target.closest(".trend-hit");
+    if (hit) {
+      showTrendTooltip(chart, hit);
+    } else {
+      hideTrendTooltip(chart);
+    }
+  });
+  svg.addEventListener("pointerdown", (event) => {
+    const hit = event.target.closest(".trend-hit");
+    if (hit) showTrendTooltip(chart, hit);
+  });
+  svg.addEventListener("pointerleave", () => hideTrendTooltip(chart));
 }
 
 function initTrendControls() {
@@ -638,6 +872,14 @@ function initTrendControls() {
     if (!button) return;
     trendState.range = button.dataset.range;
     document.querySelectorAll("#trend-range button").forEach((item) => item.classList.toggle("is-active", item === button));
+    renderTrendPanel();
+  });
+
+  document.getElementById("trend-labels")?.addEventListener("click", (event) => {
+    const button = event.target.closest("button[data-labels]");
+    if (!button) return;
+    trendState.labels = button.dataset.labels;
+    document.querySelectorAll("#trend-labels button").forEach((item) => item.classList.toggle("is-active", item === button));
     renderTrendPanel();
   });
 

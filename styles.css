@@ -408,6 +408,7 @@ h3 {
 .trend-chart-shell {
   min-width: 0;
   overflow-x: auto;
+  overflow-y: hidden;
   border: 1px solid rgba(98, 229, 255, 0.12);
   background:
     linear-gradient(180deg, rgba(98, 229, 255, 0.035), rgba(255, 133, 74, 0.02)),
@@ -416,6 +417,7 @@ h3 {
 
 .trend-chart {
   min-width: 720px;
+  position: relative;
 }
 
 .trend-chart svg {
@@ -454,6 +456,91 @@ h3 {
 .trend-point {
   stroke: rgba(4, 10, 17, 0.95);
   stroke-width: 2;
+}
+
+.trend-point.is-active {
+  stroke: #ffffff;
+  stroke-width: 2.5;
+  filter: drop-shadow(0 0 7px rgba(255, 255, 255, 0.55));
+}
+
+.trend-point-label {
+  fill: rgba(237, 248, 255, 0.86);
+  font-family: "Chakra Petch", sans-serif;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  paint-order: stroke;
+  stroke: rgba(4, 10, 17, 0.9);
+  stroke-width: 3.5px;
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.trend-crosshair {
+  stroke: rgba(98, 229, 255, 0.42);
+  stroke-width: 1;
+  stroke-dasharray: 4 5;
+  pointer-events: none;
+}
+
+.trend-hit {
+  fill: transparent;
+  cursor: crosshair;
+}
+
+.trend-tooltip {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 6;
+  pointer-events: none;
+  min-width: 168px;
+  padding: 10px 12px;
+  display: grid;
+  gap: 6px;
+  border: 1px solid rgba(98, 229, 255, 0.28);
+  border-radius: 10px;
+  background: rgba(5, 12, 20, 0.96);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.5);
+}
+
+.trend-tooltip-date {
+  font-family: "Chakra Petch", sans-serif;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+
+.trend-tooltip-row {
+  display: grid;
+  grid-template-columns: 9px 1fr auto;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.trend-tooltip-row i {
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+}
+
+.trend-tooltip-row strong {
+  font-family: "Chakra Petch", sans-serif;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.trend-tooltip-row.is-total {
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(98, 229, 255, 0.16);
+}
+
+.trend-tooltip-row.is-total strong {
+  color: var(--cyan);
 }
 
 .trend-legend {
