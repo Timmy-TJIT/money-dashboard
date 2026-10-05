@@ -448,7 +448,7 @@ function getRangeStartDate(series, selectedRange) {
   }
 
   const days = Number(selectedRange);
-  if (!Number.isFinite(days) || series.length <= days) {
+  if (!Number.isFinite(days) || days <= 0) {
     return "";
   }
 
